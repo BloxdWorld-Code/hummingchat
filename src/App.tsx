@@ -29,6 +29,75 @@ interface StoredSession {
 const SESSION_KEY = "hummingchat_session";
 const PENDING_HS_KEY = "hummingchat_pending_hs";
 
+export function MatrixAvatar({
+  mxcUrl,
+  client,
+  alt,
+  fallbackText,
+  className,
+}: {
+  mxcUrl?: string | null;
+  client: MatrixClient | null;
+  alt: string;
+  fallbackText: string;
+  className?: string;
+}) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+
+    if (!mxcUrl || !mxcUrl.startsWith("mxc://") || !client) {
+      setBlobUrl(null);
+      return;
+    }
+
+    const httpUrl = client.mxcUrlToHttp(
+      mxcUrl,
+      96,
+      96,
+      "crop",
+      false,
+      true,
+      true
+    );
+    const token = client.getAccessToken();
+
+    if (!httpUrl || !token) {
+      setBlobUrl(null);
+      return;
+    }
+
+    fetch(httpUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Media fetch failed");
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setBlobUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) setBlobUrl(null);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [mxcUrl, client]);
+
+  if (blobUrl) {
+    return <img src={blobUrl} alt={alt} className={className} />;
+  }
+
+  return <span>{fallbackText}</span>;
+}
+
 function HummingLogo({ size = 32 }: { size?: number }) {
   return (
     <svg
@@ -39,7 +108,14 @@ function HummingLogo({ size = 32 }: { size?: number }) {
       xmlns="http://w3.org"
       style={{ flexShrink: 0 }}
     >
-      <rect width="64" height="64" rx="16" fill="#0d1915" stroke="#26453b" strokeWidth="2" />
+      <rect
+        width="64"
+        height="64"
+        rx="16"
+        fill="#0d1915"
+        stroke="#26453b"
+        strokeWidth="2"
+      />
       <path
         d="M 48 16 A 20 20 0 1 0 48 48"
         stroke="#86efac"
@@ -57,7 +133,6 @@ function HummingLogo({ size = 32 }: { size?: number }) {
     </svg>
   );
 }
-
 const Icons = {
   Server: () => (
     <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -97,31 +172,6 @@ const Icons = {
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </svg>
   ),
-  Logout: () => (
-    <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <polyline points="16 17 21 12 16 7" />
-      <line x1="21" y1="12" x2="9" y2="12" />
-    </svg>
-  ),
-  Camera: () => (
-    <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-      <circle cx="12" cy="13" r="4" />
-    </svg>
-  ),
-  Compass: () => (
-    <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-    </svg>
-  ),
-  Plus: () => (
-    <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="12" y1="5" x2="12" y2="19" />
-      <line x1="5" y1="12" x2="19" y2="12" />
-    </svg>
-  ),
   Hash: () => (
     <svg className="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <line x1="4" y1="9" x2="20" y2="9" />
@@ -142,6 +192,7 @@ const Icons = {
     </svg>
   ),
 };
+
 export default function App() {
   const [homeserver, setHomeserver] = useState("https://matrix.org");
   const [username, setUsername] = useState("");
@@ -166,25 +217,20 @@ export default function App() {
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const initStartedRef = useRef(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const mxcToHttp = (mx: MatrixClient, mxc?: string | null): string | null => {
-    if (!mxc || !mxc.startsWith("mxc://")) return null;
-    return mx.mxcUrlToHttp(mxc, 96, 96, "crop", false, true, true) || null;
-  };
 
   const loadMyProfile = async (mx: MatrixClient, uid: string) => {
     try {
       const profile = await mx.getProfileInfo(uid);
-      setMyAvatarUrl(mxcToHttp(mx, profile.avatar_url));
+      setMyAvatarUrl(profile.avatar_url || null);
     } catch {
       // Ignore if profile has no avatar set
     }
   };
 
-  const extractMessages = (mx: MatrixClient, room: Room): ChatMessage[] => {
+  const extractMessages = (room: Room): ChatMessage[] => {
     const timeline = room.getLiveTimeline().getEvents();
     const parsed: ChatMessage[] = [];
 
@@ -192,8 +238,7 @@ export default function App() {
       const senderId = ev.getSender() || "Unknown";
       const member = room.getMember(senderId);
       const senderName = member?.name || senderId;
-      const mxcAvatar = member?.getMxcAvatarUrl();
-      const avatarUrl = mxcToHttp(mx, mxcAvatar);
+      const avatarUrl = member?.getMxcAvatarUrl() || null;
 
       if (ev.getType() === "m.room.message") {
         const content = ev.getContent();
@@ -220,7 +265,6 @@ export default function App() {
     }
     return parsed;
   };
-
   const refreshRooms = (mx: MatrixClient) => {
     const joined = mx
       .getRooms()
@@ -252,7 +296,7 @@ export default function App() {
       if (room) {
         setActiveRoomId((currentId) => {
           if (room.roomId === currentId) {
-            setMessages(extractMessages(mx, room));
+            setMessages(extractMessages(room));
           }
           return currentId;
         });
@@ -322,6 +366,7 @@ export default function App() {
 
     boot();
   }, []);
+
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !client) return;
@@ -333,7 +378,7 @@ export default function App() {
         type: file.type,
       });
       await client.setAvatarUrl(uploadRes.content_uri);
-      setMyAvatarUrl(mxcToHttp(client, uploadRes.content_uri));
+      setMyAvatarUrl(uploadRes.content_uri || null);
     } catch (err: any) {
       const msg = err?.data?.error || err?.message || "Upload failed";
       if (homeserver.includes("matrix.org")) {
@@ -345,7 +390,7 @@ export default function App() {
       }
     } finally {
       setUploadingAvatar(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      e.target.value = "";
     }
   };
 
@@ -394,12 +439,11 @@ export default function App() {
       setLoading(false);
     }
   };
-
   useEffect(() => {
     if (!client || !activeRoomId) return;
     const room = client.getRoom(activeRoomId);
     if (room) {
-      setMessages(extractMessages(client, room));
+      setMessages(extractMessages(room));
     }
   }, [client, activeRoomId]);
 
@@ -514,6 +558,7 @@ export default function App() {
     setActiveRoomId("");
     setMessages([]);
   };
+
   if (!client) {
     return (
       <div className="login-wrapper">
@@ -615,6 +660,7 @@ export default function App() {
   return (
     <div className="chat-layout">
       <NavDrawer
+        client={client}
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         userId={userId}
@@ -677,13 +723,15 @@ export default function App() {
                 >
                   {!isMine && (
                     <div className="msg-avatar">
-                      {m.avatarUrl ? (
-                        <img src={m.avatarUrl} alt={m.senderName} />
-                      ) : (
-                        <span>
-                          {m.senderName.replace("@", "").charAt(0).toUpperCase()}
-                        </span>
-                      )}
+                      <MatrixAvatar
+                        mxcUrl={m.avatarUrl}
+                        client={client}
+                        alt={m.senderName}
+                        fallbackText={m.senderName
+                          .replace("@", "")
+                          .charAt(0)
+                          .toUpperCase()}
+                      />
                     </div>
                   )}
                   <div className={`msg ${isMine ? "mine" : ""}`}>
