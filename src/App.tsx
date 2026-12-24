@@ -46,6 +46,12 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [roomToJoin, setRoomToJoin] = useState("");
 
+  const [showCreateRoom, setShowCreateRoom] = useState(false);
+  const [newRoomName, setNewRoomName] = useState("");
+  const [newRoomAlias, setNewRoomAlias] = useState("");
+  const [isPublicRoom, setIsPublicRoom] = useState(true);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const initStartedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -63,7 +69,6 @@ export default function App() {
       // Ignore if profile has no avatar set
     }
   };
-
   const extractMessages = (mx: MatrixClient, room: Room): ChatMessage[] => {
     const timeline = room.getLiveTimeline().getEvents();
     const parsed: ChatMessage[] = [];
@@ -100,6 +105,7 @@ export default function App() {
     }
     return parsed;
   };
+
   const refreshRooms = (mx: MatrixClient) => {
     const joined = mx
       .getRooms()
@@ -201,7 +207,6 @@ export default function App() {
 
     boot();
   }, []);
-
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !client) return;
@@ -245,6 +250,7 @@ export default function App() {
 
     window.location.href = ssoUrl;
   };
+
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -338,6 +344,44 @@ export default function App() {
     }
   };
 
+  const handleCreateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client || !newRoomName.trim()) return;
+
+    setCreatingRoom(true);
+    try {
+      const cleanAlias = newRoomAlias
+        .trim()
+        .toLowerCase()
+        .replace(/^#/, "")
+        .split(":")[0]
+        .replace(/[^a-z0-9._=-]/g, "");
+
+      const created = await client.createRoom({
+        name: newRoomName.trim(),
+        visibility: isPublicRoom ? ("public" as any) : ("private" as any),
+        preset: isPublicRoom
+          ? ("public_chat" as any)
+          : ("private_chat" as any),
+        room_alias_name: isPublicRoom && cleanAlias ? cleanAlias : undefined,
+      });
+
+      setNewRoomName("");
+      setNewRoomAlias("");
+      setShowCreateRoom(false);
+      refreshRooms(client);
+      setActiveRoomId(created.room_id);
+    } catch (err: any) {
+      alert(
+        "Could not create room: " +
+          (err?.data?.error ||
+            err?.message ||
+            "Try a different room address.")
+      );
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
   const handleLogout = async () => {
     localStorage.removeItem(SESSION_KEY);
     if (client) {
@@ -487,6 +531,50 @@ export default function App() {
           />
           <button type="submit">Join</button>
         </form>
+
+        <div className="create-room-section">
+          <button
+            type="button"
+            className="toggle-create-btn"
+            onClick={() => setShowCreateRoom((prev) => !prev)}
+          >
+            {showCreateRoom ? "Cancel" : "+ Create New Room"}
+          </button>
+
+          {showCreateRoom && (
+            <form className="create-room-form" onSubmit={handleCreateRoom}>
+              <input
+                type="text"
+                placeholder="Room Name (e.g. Humming Lounge)"
+                value={newRoomName}
+                onChange={(e) => setNewRoomName(e.target.value)}
+                required
+              />
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={isPublicRoom}
+                  onChange={(e) => setIsPublicRoom(e.target.checked)}
+                />
+                <span>Public room (joinable from Element)</span>
+              </label>
+
+              {isPublicRoom && (
+                <input
+                  type="text"
+                  placeholder="Address (e.g. humminglounge)"
+                  value={newRoomAlias}
+                  onChange={(e) => setNewRoomAlias(e.target.value)}
+                />
+              )}
+
+              <button type="submit" disabled={creatingRoom}>
+                {creatingRoom ? "Creating..." : "Create Room"}
+              </button>
+            </form>
+          )}
+        </div>
 
         <div className="room-list">
           {rooms.map((room) => (
