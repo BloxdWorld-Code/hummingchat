@@ -15,7 +15,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  min-height: 100vh;
   padding: 16px;
 }
 
@@ -24,7 +24,7 @@ body {
   padding: 32px;
   border-radius: 16px;
   width: 100%;
-  max-width: 420px;
+  max-width: 430px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
 }
 
@@ -37,24 +37,34 @@ body {
 .login-card p {
   font-size: 0.9rem;
   color: #94a3b8;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
-.info-note {
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #bae6fd;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 0.83rem;
-  line-height: 1.45;
-  margin-bottom: 16px;
+.sso-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
-.info-note a {
-  color: #38bdf8;
-  font-weight: 600;
-  text-decoration: underline;
+.divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.78rem;
+  margin: 16px 0;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid #334155;
+}
+
+.divider span {
+  padding: 0 10px;
 }
 
 .field {
@@ -85,19 +95,41 @@ body {
 
 .btn {
   width: 100%;
-  padding: 11px;
+  padding: 11px 14px;
   border: none;
   border-radius: 8px;
-  background: #0284c7;
-  color: white;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.93rem;
   cursor: pointer;
-  margin-top: 6px;
+  transition: background 0.15s ease;
 }
 
-.btn:hover:not(:disabled) {
+.btn-primary {
+  background: #0284c7;
+  color: white;
+}
+
+.btn-primary:hover:not(:disabled) {
   background: #0369a1;
+}
+
+.btn-secondary {
+  background: #0f766e;
+  color: white;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #115e59;
+}
+
+.btn-outline {
+  background: #334155;
+  color: #f8fafc;
+  margin-top: 4px;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: #475569;
 }
 
 .btn:disabled {
@@ -114,7 +146,6 @@ body {
   font-size: 0.85rem;
   margin-bottom: 14px;
 }
-
 .chat-layout {
   display: flex;
   height: 100vh;
