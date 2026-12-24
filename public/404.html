@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>404 — HummingChat</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+
+      body {
+        background: #0d1915;
+        color: #f4f7f5;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .card {
+        background: #142620;
+        border: 1px solid #26453b;
+        border-radius: 18px;
+        padding: 36px 28px;
+        max-width: 440px;
+        width: 100%;
+        text-align: center;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      }
+
+      .logo {
+        margin-bottom: 18px;
+      }
+
+      .code-badge {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #86efac;
+        background: rgba(134, 239, 172, 0.1);
+        border: 1px solid rgba(134, 239, 172, 0.25);
+        padding: 4px 12px;
+        border-radius: 999px;
+        margin-bottom: 12px;
+      }
+
+      h1 {
+        font-size: 1.75rem;
+        color: #fb7185;
+        margin-bottom: 10px;
+      }
+
+      p {
+        font-size: 0.94rem;
+        line-height: 1.5;
+        color: #9cb5ac;
+        margin-bottom: 24px;
+      }
+
+      .home-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: #e11d48;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.95rem;
+        padding: 12px 22px;
+        border-radius: 10px;
+        transition: background 0.15s ease;
+      }
+
+      .home-btn:hover {
+        background: #be123c;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="logo">
+        <svg
+          width="72"
+          height="72"
+          viewBox="0 0 64 64"
+          fill="none"
+          xmlns="http://w3.org"
+        >
+          <rect
+            width="64"
+            height="64"
+            rx="16"
+            fill="#0d1915"
+            stroke="#26453b"
+            stroke-width="2"
+          />
+          <path
+            d="M 48 16 A 20 20 0 1 0 48 48"
+            stroke="#86efac"
+            stroke-width="6.5"
+            stroke-linecap="round"
+          />
+          <path d="M 38 30 L 23 32 L 38 33.5 Z" fill="#fda4af" />
+          <path
+            d="M 37 29 C 39 26, 44 26, 45 30 C 46 35, 43 41, 38 45 L 41 37 C 37 36, 36 32, 37 29 Z"
+            fill="#f43f5e"
+          />
+          <path d="M 43 31 L 55 21 L 47 34 Z" fill="#fb7185" />
+          <path d="M 42 33 L 52 28 L 45 36 Z" fill="#fda4af" />
+          <circle cx="39.5" cy="29.5" r="1.1" fill="#0d1915" />
+        </svg>
+      </div>
+
+      <div class="code-badge">Error 404 • Room Not Found</div>
+      <h1>This hummingbird flew off course</h1>
+      <p>
+        The page or room link you followed doesn't exist on HummingChat. Head back
+        to the main app to join a Matrix room or start chatting.
+      </p>
+
+      <a class="home-btn" href="./">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
+        <span>Back to HummingChat</span>
+      </a>
+    </div>
+  </body>
+</html>
