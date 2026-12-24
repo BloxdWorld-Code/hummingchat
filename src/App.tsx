@@ -16,6 +16,16 @@ interface ChatMessage {
   timestamp: number;
 }
 
+interface StoredSession {
+  baseUrl: string;
+  accessToken: string;
+  userId: string;
+  deviceId?: string;
+}
+
+const SESSION_KEY = "hummingchat_session";
+const PENDING_HS_KEY = "hummingchat_pending_hs";
+
 export default function App() {
   const [homeserver, setHomeserver] = useState("https://matrix.org");
   const [username, setUsername] = useState("");
@@ -33,6 +43,7 @@ export default function App() {
   const [roomToJoin, setRoomToJoin] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const initStartedRef = useRef(false);
 
   const extractMessages = (room: Room): ChatMessage[] => {
     const timeline = room.getLiveTimeline().getEvents();
@@ -69,7 +80,115 @@ export default function App() {
     setRooms([...joined]);
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const startMatrixSession = async (session: StoredSession) => {
+    const mx = createClient({
+      baseUrl: session.baseUrl,
+      accessToken: session.accessToken,
+      userId: session.userId,
+      deviceId: session.deviceId,
+    });
+
+    mx.on(ClientEvent.Sync, (state) => {
+      setSyncState(
+        state === "PREPARED" || state === "SYNCING" ? "Connected" : state
+      );
+      if (state === "PREPARED" || state === "SYNCING") {
+        refreshRooms(mx);
+      }
+    });
+
+    mx.on(RoomEvent.Timeline, (_event: MatrixEvent, room?: Room) => {
+      refreshRooms(mx);
+      if (room) {
+        setActiveRoomId((currentId) => {
+          if (room.roomId === currentId) {
+            setMessages(extractMessages(room));
+          }
+          return currentId;
+        });
+      }
+    });
+
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    await mx.startClient({ initialSyncLimit: 30 });
+    setClient(mx);
+    setUserId(session.userId);
+  };
+
+  useEffect(() => {
+    if (initStartedRef.current) return;
+    initStartedRef.current = true;
+
+    const boot = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const loginToken = params.get("loginToken");
+
+      if (loginToken) {
+        setLoading(true);
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+
+        const savedHs =
+          localStorage.getItem(PENDING_HS_KEY) || "https://account.matrix.org";
+        localStorage.removeItem(PENDING_HS_KEY);
+
+        try {
+          const tempClient = createClient({ baseUrl: savedHs });
+          const loginRes = await tempClient.login("m.login.token", {
+            token: loginToken,
+          });
+
+          await startMatrixSession({
+            baseUrl: savedHs,
+            accessToken: loginRes.access_token,
+            userId: loginRes.user_id,
+            deviceId: loginRes.device_id,
+          });
+        } catch (err: any) {
+          setError(
+            err?.message ||
+              "Official Matrix sign-in redirect failed. Please try again."
+          );
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+
+      const rawSession = localStorage.getItem(SESSION_KEY);
+      if (rawSession) {
+        setLoading(true);
+        try {
+          const parsed: StoredSession = JSON.parse(rawSession);
+          await startMatrixSession(parsed);
+        } catch {
+          localStorage.removeItem(SESSION_KEY);
+        } finally {
+          setLoading(false);
+        }
+      }
+    };
+
+    boot();
+  }, []);
+  const handleSsoRedirect = (action: "login" | "register") => {
+    const cleanHs = homeserver.trim().replace(/\/+$/, "");
+    if (!cleanHs) {
+      setError("Please enter a valid Homeserver URL first.");
+      return;
+    }
+
+    localStorage.setItem(PENDING_HS_KEY, cleanHs);
+    const returnUrl = window.location.origin + window.location.pathname;
+    const ssoUrl =
+      `${cleanHs}/_matrix/client/v3/login/sso/redirect` +
+      `?redirectUrl=${encodeURIComponent(returnUrl)}` +
+      `&action=${action}`;
+
+    window.location.href = ssoUrl;
+  };
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -82,39 +201,16 @@ export default function App() {
         password
       );
 
-      const mx = createClient({
+      await startMatrixSession({
         baseUrl: cleanUrl,
         accessToken: loginRes.access_token,
         userId: loginRes.user_id,
         deviceId: loginRes.device_id,
       });
-
-      mx.on(ClientEvent.Sync, (state) => {
-        setSyncState(state === "PREPARED" || state === "SYNCING" ? "Connected" : state);
-        if (state === "PREPARED" || state === "SYNCING") {
-          refreshRooms(mx);
-        }
-      });
-
-      mx.on(RoomEvent.Timeline, (_event: MatrixEvent, room?: Room) => {
-        refreshRooms(mx);
-        if (room) {
-          setActiveRoomId((currentId) => {
-            if (room.roomId === currentId) {
-              setMessages(extractMessages(room));
-            }
-            return currentId;
-          });
-        }
-      });
-
-      await mx.startClient({ initialSyncLimit: 30 });
-      setClient(mx);
-      setUserId(loginRes.user_id);
     } catch (err: any) {
       setError(
         err?.message ||
-          "Login failed. Make sure you already registered a Matrix account with a password."
+          "Password sign-in failed. If you use Google/GitHub/Apple or created a newer matrix.org account, use the SSO buttons above."
       );
     } finally {
       setLoading(false);
@@ -163,6 +259,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    localStorage.removeItem(SESSION_KEY);
     if (client) {
       client.stopClient();
       try {
@@ -180,22 +277,9 @@ export default function App() {
   if (!client) {
     return (
       <div className="login-wrapper">
-        <form className="login-card" onSubmit={handleLogin}>
+        <div className="login-card">
           <h1>HummingChat</h1>
-          <p>Sign in with an existing Matrix account</p>
-
-          <div className="info-note">
-            <strong>New to Matrix?</strong> HummingChat does not create new
-            accounts. Create a free Matrix account first at{" "}
-            <a
-              href="https://element.io"
-              target="_blank"
-              rel="noreferrer"
-            >
-              app.element.io
-            </a>{" "}
-            using a username and password, then sign in here.
-          </div>
+          <p>Powered by the open Matrix network</p>
 
           {error && <div className="error-box">{error}</div>}
 
@@ -209,30 +293,56 @@ export default function App() {
             />
           </div>
 
-          <div className="field">
-            <label>Username (e.g. alice or @alice:matrix.org)</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
+          <div className="sso-group">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={loading}
+              onClick={() => handleSsoRedirect("register")}
+            >
+              {loading ? "Connecting..." : "Create Official Matrix Account"}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loading}
+              onClick={() => handleSsoRedirect("login")}
+            >
+              Continue with Matrix SSO (Google / GitHub / Apple)
+            </button>
           </div>
 
-          <div className="field">
-            <label>Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+          <div className="divider">
+            <span>or sign in with legacy password</span>
           </div>
 
-          <button className="btn" type="submit" disabled={loading}>
-            {loading ? "Signing in..." : "Sign In to HummingChat"}
-          </button>
-        </form>
+          <form onSubmit={handlePasswordLogin}>
+            <div className="field">
+              <label>Username (e.g. alice)</label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label>Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <button className="btn btn-outline" type="submit" disabled={loading}>
+              {loading ? "Signing in..." : "Sign In with Password"}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
