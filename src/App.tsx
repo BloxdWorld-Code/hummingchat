@@ -112,7 +112,10 @@ export default function App() {
       setClient(mx);
       setUserId(loginRes.user_id);
     } catch (err: any) {
-      setError(err?.message || "Login failed. Check your homeserver, username, and password.");
+      setError(
+        err?.message ||
+          "Login failed. Make sure you already registered a Matrix account with a password."
+      );
     } finally {
       setLoading(false);
     }
@@ -179,7 +182,20 @@ export default function App() {
       <div className="login-wrapper">
         <form className="login-card" onSubmit={handleLogin}>
           <h1>HummingChat</h1>
-          <p>Sign in with any Matrix account</p>
+          <p>Sign in with an existing Matrix account</p>
+
+          <div className="info-note">
+            <strong>New to Matrix?</strong> HummingChat does not create new
+            accounts. Create a free Matrix account first at{" "}
+            <a
+              href="https://element.io"
+              target="_blank"
+              rel="noreferrer"
+            >
+              app.element.io
+            </a>{" "}
+            using a username and password, then sign in here.
+          </div>
 
           {error && <div className="error-box">{error}</div>}
 
