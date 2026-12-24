@@ -8,6 +8,7 @@ import {
   RoomEvent,
   MsgType,
 } from "matrix-js-sdk";
+import NavDrawer, { HamburgerButton } from "./NavDrawer";
 
 interface ChatMessage {
   id: string;
@@ -164,7 +165,7 @@ export default function App() {
   const [newRoomAlias, setNewRoomAlias] = useState("");
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [creatingRoom, setCreatingRoom] = useState(false);
-
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const initStartedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -613,146 +614,36 @@ export default function App() {
 
   return (
     <div className="chat-layout">
-      <aside className="sidebar">
-        <div className="sidebar-header">
-          <div className="brand-row">
-            <HummingLogo size={28} />
-            <h2>HummingChat</h2>
-          </div>
-          <button
-            className="logout-btn btn-with-icon"
-            onClick={handleLogout}
-          >
-            <Icons.Logout />
-            <span>Logout</span>
-          </button>
-        </div>
-
-        <div className="profile-bar">
-          <button
-            type="button"
-            className="avatar-btn"
-            title="Click to change global Matrix profile picture"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadingAvatar}
-          >
-            {myAvatarUrl ? (
-              <img src={myAvatarUrl} alt="My Avatar" className="avatar-img" />
-            ) : (
-              <span className="avatar-fallback">
-                {userId.replace("@", "").charAt(0).toUpperCase()}
-              </span>
-            )}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            style={{ display: "none" }}
-            onChange={handleAvatarChange}
-          />
-          <div className="profile-meta">
-            <div className="profile-id" title={userId}>
-              {userId}
-            </div>
-            <button
-              type="button"
-              className="change-avatar-link btn-with-icon"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingAvatar}
-            >
-              <Icons.Camera />
-              <span>
-                {uploadingAvatar ? "Uploading..." : "Change Profile Pic"}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <form className="join-box" onSubmit={handleJoinRoom}>
-          <input
-            type="text"
-            placeholder="#room:matrix.org"
-            value={roomToJoin}
-            onChange={(e) => setRoomToJoin(e.target.value)}
-          />
-          <button type="submit" className="btn-with-icon">
-            <Icons.Compass />
-            <span>Join</span>
-          </button>
-        </form>
-
-        <div className="create-room-section">
-          <button
-            type="button"
-            className="toggle-create-btn btn-with-icon"
-            onClick={() => setShowCreateRoom((prev) => !prev)}
-          >
-            <Icons.Plus />
-            <span>{showCreateRoom ? "Cancel" : "Create New Room"}</span>
-          </button>
-
-          {showCreateRoom && (
-            <form className="create-room-form" onSubmit={handleCreateRoom}>
-              <input
-                type="text"
-                placeholder="Room Name (e.g. Humming Lounge)"
-                value={newRoomName}
-                onChange={(e) => setNewRoomName(e.target.value)}
-                required
-              />
-
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={isPublicRoom}
-                  onChange={(e) => setIsPublicRoom(e.target.checked)}
-                />
-                <span>Public room (joinable from Element)</span>
-              </label>
-
-              {isPublicRoom && (
-                <input
-                  type="text"
-                  placeholder="Address (e.g. humminglounge)"
-                  value={newRoomAlias}
-                  onChange={(e) => setNewRoomAlias(e.target.value)}
-                />
-              )}
-
-              <button
-                type="submit"
-                className="btn-with-icon"
-                disabled={creatingRoom}
-              >
-                <Icons.Sparkles />
-                <span>{creatingRoom ? "Creating..." : "Create Room"}</span>
-              </button>
-            </form>
-          )}
-        </div>
-
-        <div className="room-list">
-          {rooms.map((room) => (
-            <button
-              key={room.roomId}
-              className={`room-item ${room.roomId === activeRoomId ? "active" : ""}`}
-              onClick={() => setActiveRoomId(room.roomId)}
-            >
-              <span className="room-item-inner">
-                <Icons.Hash />
-                <span className="room-item-name">
-                  {room.name || room.roomId}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </aside>
+      <NavDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        userId={userId}
+        myAvatarUrl={myAvatarUrl}
+        uploadingAvatar={uploadingAvatar}
+        onAvatarFileSelect={handleAvatarChange}
+        onLogout={handleLogout}
+        roomToJoin={roomToJoin}
+        setRoomToJoin={setRoomToJoin}
+        onJoinRoom={handleJoinRoom}
+        showCreateRoom={showCreateRoom}
+        setShowCreateRoom={setShowCreateRoom}
+        newRoomName={newRoomName}
+        setNewRoomName={setNewRoomName}
+        newRoomAlias={newRoomAlias}
+        setNewRoomAlias={setNewRoomAlias}
+        isPublicRoom={isPublicRoom}
+        setIsPublicRoom={setIsPublicRoom}
+        creatingRoom={creatingRoom}
+        onCreateRoom={handleCreateRoom}
+        rooms={rooms}
+        activeRoomId={activeRoomId}
+        onSelectRoom={setActiveRoomId}
+      />
 
       <main className="chat-main">
         <header className="chat-header">
           <div className="header-title-row">
+            <HamburgerButton onClick={() => setDrawerOpen(true)} />
             {activeRoom && <Icons.Hash />}
             <h3>{activeRoom ? activeRoom.name : "Select or join a room"}</h3>
           </div>
