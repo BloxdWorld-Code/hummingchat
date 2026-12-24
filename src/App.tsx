@@ -12,6 +12,8 @@ import {
 interface ChatMessage {
   id: string;
   sender: string;
+  senderName: string;
+  avatarUrl: string | null;
   body: string;
   timestamp: number;
 }
@@ -35,6 +37,8 @@ export default function App() {
 
   const [client, setClient] = useState<MatrixClient | null>(null);
   const [userId, setUserId] = useState("");
+  const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [syncState, setSyncState] = useState("Connecting...");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string>("");
@@ -44,18 +48,41 @@ export default function App() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const initStartedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const extractMessages = (room: Room): ChatMessage[] => {
+  const mxcToHttp = (mx: MatrixClient, mxc?: string | null): string | null => {
+    if (!mxc || !mxc.startsWith("mxc://")) return null;
+    return mx.mxcUrlToHttp(mxc, 96, 96, "crop", false, true, true) || null;
+  };
+
+  const loadMyProfile = async (mx: MatrixClient, uid: string) => {
+    try {
+      const profile = await mx.getProfileInfo(uid);
+      setMyAvatarUrl(mxcToHttp(mx, profile.avatar_url));
+    } catch {
+      // Ignore if profile has no avatar set
+    }
+  };
+
+  const extractMessages = (mx: MatrixClient, room: Room): ChatMessage[] => {
     const timeline = room.getLiveTimeline().getEvents();
     const parsed: ChatMessage[] = [];
 
     for (const ev of timeline) {
+      const senderId = ev.getSender() || "Unknown";
+      const member = room.getMember(senderId);
+      const senderName = member?.name || senderId;
+      const mxcAvatar = member?.getMxcAvatarUrl();
+      const avatarUrl = mxcToHttp(mx, mxcAvatar);
+
       if (ev.getType() === "m.room.message") {
         const content = ev.getContent();
         if (content?.body) {
           parsed.push({
             id: ev.getId() || `${ev.getTs()}-${Math.random()}`,
-            sender: ev.getSender() || "Unknown",
+            sender: senderId,
+            senderName,
+            avatarUrl,
             body: String(content.body),
             timestamp: ev.getTs(),
           });
@@ -63,7 +90,9 @@ export default function App() {
       } else if (ev.getType() === "m.room.encrypted") {
         parsed.push({
           id: ev.getId() || `${ev.getTs()}-${Math.random()}`,
-          sender: ev.getSender() || "Unknown",
+          sender: senderId,
+          senderName,
+          avatarUrl,
           body: "[Encrypted message — join an unencrypted room to read plaintext]",
           timestamp: ev.getTs(),
         });
@@ -71,7 +100,6 @@ export default function App() {
     }
     return parsed;
   };
-
   const refreshRooms = (mx: MatrixClient) => {
     const joined = mx
       .getRooms()
@@ -94,6 +122,7 @@ export default function App() {
       );
       if (state === "PREPARED" || state === "SYNCING") {
         refreshRooms(mx);
+        loadMyProfile(mx, session.userId);
       }
     });
 
@@ -102,7 +131,7 @@ export default function App() {
       if (room) {
         setActiveRoomId((currentId) => {
           if (room.roomId === currentId) {
-            setMessages(extractMessages(room));
+            setMessages(extractMessages(mx, room));
           }
           return currentId;
         });
@@ -113,6 +142,7 @@ export default function App() {
     await mx.startClient({ initialSyncLimit: 30 });
     setClient(mx);
     setUserId(session.userId);
+    loadMyProfile(mx, session.userId);
   };
 
   useEffect(() => {
@@ -171,6 +201,34 @@ export default function App() {
 
     boot();
   }, []);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !client) return;
+
+    setUploadingAvatar(true);
+    try {
+      const uploadRes = await client.uploadContent(file, {
+        name: file.name,
+        type: file.type,
+      });
+      await client.setAvatarUrl(uploadRes.content_uri);
+      setMyAvatarUrl(mxcToHttp(client, uploadRes.content_uri));
+    } catch (err: any) {
+      const msg = err?.data?.error || err?.message || "Upload failed";
+      if (homeserver.includes("matrix.org")) {
+        alert(
+          `Matrix.org restricts changing avatars from third-party apps (${msg}). You can change your global Matrix.org profile picture at https://matrix.org and it will sync here automatically!`
+        );
+      } else {
+        alert("Failed to update profile picture: " + msg);
+      }
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSsoRedirect = (action: "login" | "register") => {
     const cleanHs = homeserver.trim().replace(/\/+$/, "");
     if (!cleanHs) {
@@ -187,7 +245,6 @@ export default function App() {
 
     window.location.href = ssoUrl;
   };
-
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -221,7 +278,7 @@ export default function App() {
     if (!client || !activeRoomId) return;
     const room = client.getRoom(activeRoomId);
     if (room) {
-      setMessages(extractMessages(room));
+      setMessages(extractMessages(client, room));
     }
   }, [client, activeRoomId]);
 
@@ -250,20 +307,18 @@ export default function App() {
     if (!client || !roomToJoin.trim()) return;
 
     let target = roomToJoin.trim();
-
-    // Auto-format plain names like "matrix" -> "#matrix:matrix.org"
     if (!target.startsWith("#") && !target.startsWith("!")) {
       target = `#${target}`;
     }
     if (!target.includes(":")) {
-      const serverName = homeserver.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      const serverName = homeserver
+        .replace(/^https?:\/\//, "")
+        .replace(/\/+$/, "");
       target = `${target}:${serverName}`;
     }
 
     try {
       let roomIdToJoin = target;
-
-     
       if (target.startsWith("#")) {
         const resolved = await client.getRoomIdForAlias(target);
         roomIdToJoin = resolved.room_id;
@@ -276,11 +331,12 @@ export default function App() {
     } catch (err: any) {
       alert(
         "Could not join room: " +
-          (err?.data?.error || err?.message || "Make sure the room exists and is public.")
+          (err?.data?.error ||
+            err?.message ||
+            "Make sure the room exists and is public.")
       );
     }
   };
-
 
   const handleLogout = async () => {
     localStorage.removeItem(SESSION_KEY);
@@ -293,6 +349,7 @@ export default function App() {
       }
     }
     setClient(null);
+    setMyAvatarUrl(null);
     setRooms([]);
     setActiveRoomId("");
     setMessages([]);
@@ -383,6 +440,44 @@ export default function App() {
           </button>
         </div>
 
+        <div className="profile-bar">
+          <button
+            type="button"
+            className="avatar-btn"
+            title="Click to change global Matrix profile picture"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploadingAvatar}
+          >
+            {myAvatarUrl ? (
+              <img src={myAvatarUrl} alt="My Avatar" className="avatar-img" />
+            ) : (
+              <span className="avatar-fallback">
+                {userId.replace("@", "").charAt(0).toUpperCase()}
+              </span>
+            )}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleAvatarChange}
+          />
+          <div className="profile-meta">
+            <div className="profile-id" title={userId}>
+              {userId}
+            </div>
+            <button
+              type="button"
+              className="change-avatar-link"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingAvatar}
+            >
+              {uploadingAvatar ? "Uploading..." : "Change Profile Pic"}
+            </button>
+          </div>
+        </div>
+
         <form className="join-box" onSubmit={handleJoinRoom}>
           <input
             type="text"
@@ -409,28 +504,43 @@ export default function App() {
       <main className="chat-main">
         <header className="chat-header">
           <h3>{activeRoom ? activeRoom.name : "Select or join a room"}</h3>
-          <span className="status-badge">
-            {userId} • {syncState}
-          </span>
+          <span className="status-badge">{syncState}</span>
         </header>
 
         <div className="messages">
           {!activeRoom ? (
             <div className="empty-state">
-              Pick a room on the left or join one like <strong>#matrix:matrix.org</strong>
+              Pick a room on the left or join one like{" "}
+              <strong>#matrix:matrix.org</strong>
             </div>
           ) : messages.length === 0 ? (
             <div className="empty-state">No recent text messages in this room.</div>
           ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                className={`msg ${m.sender === userId ? "mine" : ""}`}
-              >
-                <div className="msg-sender">{m.sender}</div>
-                <div>{m.body}</div>
-              </div>
-            ))
+            messages.map((m) => {
+              const isMine = m.sender === userId;
+              return (
+                <div
+                  key={m.id}
+                  className={`msg-row ${isMine ? "mine" : ""}`}
+                >
+                  {!isMine && (
+                    <div className="msg-avatar">
+                      {m.avatarUrl ? (
+                        <img src={m.avatarUrl} alt={m.senderName} />
+                      ) : (
+                        <span>
+                          {m.senderName.replace("@", "").charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className={`msg ${isMine ? "mine" : ""}`}>
+                    <div className="msg-sender">{m.senderName}</div>
+                    <div>{m.body}</div>
+                  </div>
+                </div>
+              );
+            })
           )}
           <div ref={messagesEndRef} />
         </div>
