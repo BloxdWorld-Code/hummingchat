@@ -248,15 +248,39 @@ export default function App() {
   const handleJoinRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!client || !roomToJoin.trim()) return;
+
+    let target = roomToJoin.trim();
+
+    // Auto-format plain names like "matrix" -> "#matrix:matrix.org"
+    if (!target.startsWith("#") && !target.startsWith("!")) {
+      target = `#${target}`;
+    }
+    if (!target.includes(":")) {
+      const serverName = homeserver.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      target = `${target}:${serverName}`;
+    }
+
     try {
-      const joined = await client.joinRoom(roomToJoin.trim());
+      let roomIdToJoin = target;
+
+     
+      if (target.startsWith("#")) {
+        const resolved = await client.getRoomIdForAlias(target);
+        roomIdToJoin = resolved.room_id;
+      }
+
+      const joined = await client.joinRoom(roomIdToJoin);
       setRoomToJoin("");
       refreshRooms(client);
       setActiveRoomId(joined.roomId);
     } catch (err: any) {
-      alert("Could not join room: " + (err?.message || "Check room alias/ID"));
+      alert(
+        "Could not join room: " +
+          (err?.data?.error || err?.message || "Make sure the room exists and is public.")
+      );
     }
   };
+
 
   const handleLogout = async () => {
     localStorage.removeItem(SESSION_KEY);
