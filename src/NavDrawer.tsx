@@ -1,8 +1,10 @@
 import React, { useState, useRef } from "react";
-import { Room } from "matrix-js-sdk";
+import { Room, MatrixClient } from "matrix-js-sdk";
+import { MatrixAvatar } from "./App";
 import "./NavDrawer.css";
 
 interface NavDrawerProps {
+  client: MatrixClient | null;
   isOpen: boolean;
   onClose: () => void;
   userId: string;
@@ -55,6 +57,7 @@ export function HamburgerButton({ onClick }: { onClick: () => void }) {
 }
 
 export default function NavDrawer({
+  client,
   isOpen,
   onClose,
   userId,
@@ -189,13 +192,13 @@ export default function NavDrawer({
             onClick={() => fileInputRef.current?.click()}
             disabled={uploadingAvatar}
           >
-            {myAvatarUrl ? (
-              <img src={myAvatarUrl} alt="My Avatar" className="avatar-img" />
-            ) : (
-              <span className="avatar-fallback">
-                {userId.replace("@", "").charAt(0).toUpperCase()}
-              </span>
-            )}
+            <MatrixAvatar
+              mxcUrl={myAvatarUrl}
+              client={client}
+              alt="My Avatar"
+              fallbackText={userId.replace("@", "").charAt(0).toUpperCase()}
+              className="avatar-img"
+            />
           </button>
           <input
             ref={fileInputRef}
